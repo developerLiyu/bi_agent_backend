@@ -1,0 +1,23 @@
+# Python缓存文件
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虚拟环境（关键！不上传venv）
+venv/
+env/
+.venv/
+.env/
+
+# PyCharm配置文件
+.idea/
+*.iml
+*.iws
+
+# 环境变量文件
+.env
+.env.local
+
+# 不提交上传文件及日志文件
+uploads/
+logs/
