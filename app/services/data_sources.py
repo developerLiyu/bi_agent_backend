@@ -234,7 +234,7 @@ async def create_data_source_service(data: DataSourceCreate, db: AsyncSession, c
     """
     obj_orm = await data_sources.get_data_sources_by_name(db, data.name)
     if obj_orm:
-        response(code=-2, message="添加失败，已存在数据源")
+        return response(code=-2, message="添加失败，已存在数据源")
 
     # 测试数据源联通性
     test_connect_response = await test_connection(data)
@@ -266,31 +266,63 @@ async def update_data_source_service(id: int, data: DataSourceUpdate, db: AsyncS
     :param db:
     :return:
     """
-    obj_orm = await data_sources.get_data_sources_by_name_and_id(db, data.name, id)
-    if obj_orm:
-        response(code=-2, message="更新失败，已存在数据源")
+    existing = await data_sources.get_data_sources_by_id(db, id)
+    if not existing:
+        return response(code=-1, message="更新失败，数据源不存在")
 
-    # 测试数据源联通性
-    test_connect_response = await test_connection(data)
+    if data.name is not None:
+        dup = await data_sources.get_data_sources_by_name_and_id(db, data.name, id)
+        if dup:
+            return response(code=-2, message="更新失败，已存在数据源")
+
+    # 未传密码时使用库中已存密码进行连通性测试；连接参数与提交字段合并
+    db_password_plain = (
+        data.db_password
+        if data.db_password
+        else decrypt_password(existing.encrypted_password)
+    )
+    test_request = TestConnectionRequest(
+        host=data.host if data.host is not None else existing.host,
+        port=data.port if data.port is not None else existing.port,
+        db_name=data.db_name if data.db_name is not None else existing.db_name,
+        db_user=data.db_user if data.db_user is not None else existing.db_user,
+        db_password=db_password_plain,
+    )
+    test_connect_response = await test_connection(test_request)
     if not test_connect_response.success:
-        return response(code=-3, message="更新失败，数据源测试连通性失败")
+        return response(
+            code=-3,
+            message=f"更新失败，{test_connect_response.message}",
+        )
 
-    # 添加数据源
-    # 获取加密密码（有修改的情况下）
+    encrypted_password = None
     if data.db_password:
         encrypted_password = encrypt_password(data.db_password)
+
+    update_dict = data.model_dump(
+        mode="json",
+        exclude_unset=True,
+        exclude_none=True,
+        exclude={"db_password"},
+    )
 
     try:
         obj_orm = await data_sources.update_data_source(
             id,
-            data.model_dump(mode="json", exclude_unset=True, exclude_none=True, exclude={"db_password"}),
+            update_dict,
             encrypted_password,
-            db
+            db,
+        )
+        if not obj_orm:
+            return response(code=-1, message="更新失败，数据源不存在")
+
+        return response(
+            code=0,
+            message="更新数据源成功",
+            data=DataSourceResponse.model_validate(obj_orm),
         )
 
-        return response(code=0, message="更新数据源成功", data=DataSourceResponse.model_validate(obj_orm))
-
-    except Exception as e:
+    except Exception:
         return response(code=-4, message="更新失败，请联系管理员")
 
 

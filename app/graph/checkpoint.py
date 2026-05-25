@@ -1,5 +1,4 @@
-# D:/PycharmProjects/bi_agent_backend/app/graph/checkpoint.py
-from redis import Redis
+from redis.asyncio import Redis
 from app.graph.redis_checkpoint import SimpleRedisSaver
 from app.config import settings
 import warnings
@@ -21,14 +20,14 @@ def get_redis_checkpointer(checkpoint_prefix: str, ttl_seconds: int) -> SimpleRe
     """
     获取 Redis checkpoint saver（单例）
     使用自定义的 SimpleRedisSaver，不需要 RediSearch 模块
-    
+
     checkpoint_prefix：key前缀
     ttl_seconds：过期时间
     """
     global _redis_checkpointer
 
     if _redis_checkpointer is None:
-        # 创建 Redis 连接
+        # 创建异步 Redis 连接
         redis_client = Redis(
             host=settings.REDIS_HOST,
             port=settings.REDIS_PORT,
@@ -49,4 +48,3 @@ def get_redis_checkpointer(checkpoint_prefix: str, ttl_seconds: int) -> SimpleRe
 
 # 单例
 _redis_checkpointer = None
-
